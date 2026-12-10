@@ -1,6 +1,6 @@
 # MeetCute
 
-MeetCute is a tiny chat app for up to 10 friends. Open the page, and you get paired with a random person who is online. There are no sign ups. You can only skip a stranger after the two of you have sent 10 messages in total AND they have been quiet for 5.7 seconds.
+MeetCute is a tiny chat app for up to 10 friends. Open the page, and you get paired with a random person who is online. There are no sign ups. You can only skip a stranger after the two of you have sent 10 messages in total, or if they go quiet for 5.7 seconds.
 
 This is the MVP. It has no edge case handling on purpose (see "What the MVP does not do" at the end).
 
@@ -77,12 +77,9 @@ The browser and server send each other short text strings over one WebSocket. No
 | server to browser | `paired` | You now have a partner |
 | server to browser | `msg:hello` | Your partner said "hello" |
 | server to browser | `count:N` | N messages have been sent in this chat so far |
-| server to browser | `noskip` | You tried to skip before 10 messages, or while the stranger was still typing (less than 5.7 seconds since their last message) |
+| server to browser | `noskip` | You tried to skip before 10 messages and while the stranger was still active |
 | server to browser | `left` | Your partner skipped or closed the tab |
 | server to browser | `full` | 10 people are already online |
-| server to browser | `online:3` | 3 people are connected right now |
-| server to browser | `you:PK\|Pakistan\|0` | Your country, and 1 at the end if you look like you're on a VPN |
-| server to browser | `stranger:NL\|Netherlands\|1` | Your stranger's country and VPN flag |
 
 ---
 
