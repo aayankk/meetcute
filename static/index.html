@@ -46,6 +46,15 @@
     }
     .brand h1 { margin: 0; font-size: 1.6rem; }
     .brand small { color: var(--cream); opacity: 0.85; }
+    .brand .right { display: flex; align-items: center; gap: 0.75rem; }
+
+    /* "N online" pill in the header */
+    #online { background: var(--cream); color: var(--ink); border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+    #online::before { content: "\25CF  "; color: var(--olive); }
+
+    /* Where the stranger (and you) are from, plus the VPN badge */
+    .where { font-size: 0.85rem; margin: -0.4rem 0 0.75rem; opacity: 0.85; }
+    .vpn { background: #b3261e; color: #fff; border-radius: 6px; padding: 0 0.4rem; font-size: 0.75rem; font-weight: 700; margin-left: 0.3rem; }
 
     /* Status line with a coloured dot */
     #status { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-weight: 500; }
@@ -96,10 +105,14 @@
   <main class="container">
     <header class="brand">
       <h1>MeetCute</h1>
-      <small>talk to a stranger, no sign up</small>
+      <div class="right">
+        <small>talk to a stranger, no sign up</small>
+        <span id="online">0 online</span>
+      </div>
     </header>
 
     <p id="status">Connecting...</p>
+    <p class="where" id="where"></p>
 
     <article class="chat">
       <div id="log"></div>
@@ -118,7 +131,7 @@
       </footer>
     </article>
 
-    <p class="hint">Be kind. You can skip after 10 messages between you two, or if the stranger goes quiet for 5.7 seconds.</p>
+    <p class="hint">Be kind. You can skip after 10 messages between you two, once the stranger has been quiet for 5.7 seconds.</p>
   </main>
 
   <script>
@@ -154,12 +167,12 @@
       count = n;
       const shown = Math.min(n, 10);
       skipBtn.textContent = "Skip (" + shown + "/10)";
-      skipBtn.disabled = n < 10 && !quiet;
+      skipBtn.disabled = !(n >= 10 && quiet);
       meter.value = shown;
       meter.classList.toggle("ready", n >= 10);
-      meterText.textContent = n >= 10 ? "Skip unlocked"
-        : quiet ? "Stranger went quiet, skip unlocked"
-        : shown + " of 10 messages to unlock skip";
+      meterText.textContent = n < 10 ? shown + " of 10 messages to unlock skip"
+        : quiet ? "Skip unlocked"
+        : "10 messages done, skip unlocks when the stranger is quiet for 5.7s";
     }
 
     function restartIdleTimer() {
@@ -180,11 +193,36 @@
       if (on) input.focus();
     }
 
+    const online = document.getElementById("online");
+    const where = document.getElementById("where");
+    let mePlace = "";
+
+    // "PK|Pakistan|1" -> flag + name, plus a VPN badge when the last part is 1
+    function placeHtml(place) {
+      const [code, country, vpn] = place.split("|");
+      const flag = code.length === 2 && code !== "??"
+        ? String.fromCodePoint(...[...code].map((c) => 127397 + c.charCodeAt(0)))
+        : "\u{1F310}";
+      const name = document.createElement("span");
+      name.textContent = flag + " " + country;
+      return name.outerHTML + (vpn === "1" ? '<span class="vpn">VPN</span>' : "");
+    }
+
     ws.onmessage = (event) => {
       const data = event.data;
       if (data === "waiting") {
         setStatus("Looking for a stranger...", false);
         setChatting(false);
+        where.innerHTML = mePlace;
+      } else if (data.startsWith("online:")) {
+        online.textContent = data.slice(7) + " online";
+      } else if (data.startsWith("you:")) {
+        mePlace = "You: " + placeHtml(data.slice(4));
+        where.innerHTML = mePlace;
+      } else if (data.startsWith("stranger:")) {
+        const place = data.slice(9);
+        where.innerHTML = "Stranger: " + placeHtml(place);
+        if (place.endsWith("|1")) add("This stranger seems to be using a VPN, so their country may not be real.", "info");
       } else if (data === "paired") {
         log.innerHTML = "";
         add("You're now chatting with a stranger. Say hi!", "info");
@@ -196,10 +234,11 @@
         add("Stranger left the chat.", "info");
         setStatus("Stranger left", false);
         setChatting(false);
+        where.innerHTML = mePlace;
       } else if (data === "full") {
         setStatus("MeetCute is full (10 people online). Try again later.", false);
       } else if (data === "noskip") {
-        add("You can skip after 10 messages, or once the stranger is quiet for 5.7 seconds.", "info");
+        add("You can skip after 10 messages, once the stranger has been quiet for 5.7 seconds.", "info");
       } else if (data.startsWith("count:")) {
         setCount(Number(data.slice(6)));
       } else if (data.startsWith("msg:")) {

@@ -3,6 +3,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         ConnectInfo, State,
     },
+    http::HeaderMap,
     response::{Html, IntoResponse},
     routing::get,
     Router,
@@ -25,6 +26,7 @@ struct User {
     partner: Option<u64>,
     count: u32,
     last_active: Instant,
+    place: String,
 }
 
 #[derive(Default)]
@@ -58,12 +60,37 @@ async fn index() -> Html<&'static str> {
 async fn ws_handler(
     ws: WebSocketUpgrade,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     State(state): State<Shared>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, addr, state))
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|list| list.split(',').next())
+        .map(|first| first.trim().to_string())
+        .unwrap_or(addr.ip().to_string());
+    ws.on_upgrade(move |socket| handle_socket(socket, ip, state))
 }
 
-async fn handle_socket(socket: WebSocket, addr: SocketAddr, state: Shared) {
+async fn lookup_place(ip: &str) -> String {
+    let base = std::env::var("IP_LOOKUP_URL").unwrap_or("http://ip-api.com/json/".to_string());
+    let url = format!("{base}{ip}?fields=status,country,countryCode,proxy,hosting");
+    let Ok(response) = reqwest::get(url).await else { return "??|Unknown|0".to_string() };
+    let Ok(info) = response.json::<serde_json::Value>().await else { return "??|Unknown|0".to_string() };
+    if info["status"] != "success" {
+        return "??|Unknown|0".to_string();
+    }
+    let vpn = info["proxy"] == true || info["hosting"] == true;
+    format!(
+        "{}|{}|{}",
+        info["countryCode"].as_str().unwrap_or("??"),
+        info["country"].as_str().unwrap_or("Unknown"),
+        if vpn { 1 } else { 0 }
+    )
+}
+
+async fn handle_socket(socket: WebSocket, ip: String, state: Shared) {
+    let place = lookup_place(&ip).await;
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = unbounded_channel::<String>();
 
@@ -74,7 +101,9 @@ async fn handle_socket(socket: WebSocket, addr: SocketAddr, state: Shared) {
         } else {
             lobby.next_id += 1;
             let id = lobby.next_id;
-            lobby.users.insert(id, User { tx, partner: None, count: 0, last_active: Instant::now() });
+            lobby.users.insert(id, User { tx, partner: None, count: 0, last_active: Instant::now(), place: place.clone() });
+            send(&lobby, id, &format!("you:{place}"));
+            broadcast_online(&lobby);
             find_partner(&mut lobby, id);
             Some(id)
         }
@@ -83,7 +112,7 @@ async fn handle_socket(socket: WebSocket, addr: SocketAddr, state: Shared) {
         let _ = sender.send(Message::Text("full".into())).await;
         return;
     };
-    println!("user {id} joined from {}", addr.ip());
+    println!("user {id} joined from {ip} ({place})");
 
     let send_task = tokio::spawn(async move {
         while let Some(text) = rx.recv().await {
@@ -113,6 +142,13 @@ fn send(lobby: &Lobby, id: u64, text: &str) {
     }
 }
 
+fn broadcast_online(lobby: &Lobby) {
+    let online = format!("online:{}", lobby.users.len());
+    for id in lobby.users.keys() {
+        send(lobby, *id, &online);
+    }
+}
+
 fn find_partner(lobby: &mut Lobby, id: u64) {
     match lobby.waiting.take() {
         Some(other) if other != id => {
@@ -122,6 +158,8 @@ fn find_partner(lobby: &mut Lobby, id: u64) {
                 user.count = 0;
                 user.last_active = Instant::now();
                 send(lobby, me, "paired");
+                let their_place = lobby.users[&them].place.clone();
+                send(lobby, me, &format!("stranger:{their_place}"));
             }
         }
         _ => {
@@ -147,7 +185,7 @@ fn skip(lobby: &mut Lobby, id: u64) {
     let Some(partner) = lobby.users[&id].partner else { return };
     let enough_messages = lobby.users[&id].count >= MIN_MESSAGES_TO_SKIP;
     let partner_idle = lobby.users[&partner].last_active.elapsed() >= IDLE_BEFORE_SKIP;
-    if !enough_messages && !partner_idle {
+    if !enough_messages || !partner_idle {
         send(lobby, id, "noskip");
         return;
     }
@@ -164,6 +202,7 @@ fn leave(lobby: &mut Lobby, id: u64) {
     if lobby.waiting == Some(id) {
         lobby.waiting = None;
     }
+    broadcast_online(lobby);
     if let Some(partner) = user.partner {
         lobby.users.get_mut(&partner).unwrap().partner = None;
         send(lobby, partner, "left");
