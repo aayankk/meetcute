@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MeetCute</title>
+  <!-- Pico CSS: a tiny (about 10 KB) CSS framework that styles plain HTML tags. No build step. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <style>
+    /* Palette from colorhunt.co/palette/6e351191ac67597928fcecd8 */
+    :root {
+      --brown: #6E3511;    /* warm brown: header, Send button, your bubbles */
+      --sage: #91AC67;     /* soft sage green: stranger's bubbles, borders */
+      --olive: #597928;    /* dark olive: Skip button, "connected" dot */
+      --cream: #FCECD8;    /* cream: page background, light text on dark colours */
+      --ink: #3A1C08;      /* very dark brown for text */
+    }
+
+    /* Point Pico's own colour settings at our palette */
+    [data-theme="light"], :root:not([data-theme="dark"]) {
+      --pico-background-color: var(--cream);
+      --pico-color: var(--ink);
+      --pico-h1-color: var(--cream);
+      --pico-primary: var(--brown);
+      --pico-primary-background: var(--brown);
+      --pico-primary-border: var(--brown);
+      --pico-primary-hover: var(--ink);
+      --pico-primary-hover-background: #8a4519;
+      --pico-primary-hover-border: #8a4519;
+      --pico-primary-focus: rgba(110, 53, 17, 0.3);
+      --pico-primary-inverse: var(--cream);
+      --pico-form-element-focus-color: var(--sage);
+      --pico-border-radius: 14px;
+    }
+
+    body { min-height: 100vh; }
+    main.container { max-width: 680px; padding-top: 1.5rem; }
+
+    /* Top bar */
+    .brand {
+      display: flex; align-items: center; justify-content: space-between;
+      background: linear-gradient(120deg, var(--brown), #8a4519);
+      border-radius: var(--pico-border-radius);
+      padding: 1rem 1.25rem; margin-bottom: 1rem;
+      box-shadow: 0 6px 18px rgba(110, 53, 17, 0.2);
+    }
+    .brand h1 { margin: 0; font-size: 1.6rem; }
+    .brand small { color: var(--cream); opacity: 0.85; }
+
+    /* Status line with a coloured dot */
+    #status { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-weight: 500; }
+    #status::before {
+      content: ""; width: 10px; height: 10px; border-radius: 50%;
+      background: #c9b39a; flex-shrink: 0;
+    }
+    #status.live::before { background: var(--olive); box-shadow: 0 0 0 4px rgba(89, 121, 40, 0.25); }
+
+    /* Chat card */
+    article.chat { padding: 0; overflow: hidden; margin-bottom: 0; border: 2px solid var(--sage); }
+    #log {
+      height: 55vh; min-height: 300px; overflow-y: auto;
+      padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem;
+      background: #fff;
+    }
+
+    /* Message bubbles */
+    .me, .them { max-width: 78%; padding: 0.55rem 0.85rem; border-radius: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+    .me { align-self: flex-end; background: var(--brown); color: var(--cream); border-bottom-right-radius: 4px; }
+    .them { align-self: flex-start; background: var(--sage); color: var(--ink); border-bottom-left-radius: 4px; }
+    .info { align-self: center; font-size: 0.85rem; color: var(--olive); font-style: italic; text-align: center; }
+
+    /* Bottom bar: skip progress and the input row */
+    .chat footer { margin: 0; padding: 0.75rem 1rem 1rem; background: var(--cream); border-top: 2px solid var(--sage); }
+    .meter { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 0.6rem; }
+    .meter progress { margin: 0; flex: 1; height: 0.5rem; }
+    progress { --pico-progress-background-color: rgba(58, 28, 8, 0.12); --pico-progress-color: var(--sage); }
+    progress.ready { --pico-progress-color: var(--olive); }
+
+    #form { margin: 0; }
+    #form [role="group"] { margin: 0; }
+    #form input { margin: 0; }
+    #form button { white-space: nowrap; }
+    #skipBtn { background: var(--olive); border-color: var(--olive); color: #fff; font-weight: 600; }
+    #skipBtn:not([disabled]):hover { background: #465f1f; border-color: #465f1f; }
+    button[disabled] { opacity: 0.55; }
+
+    @media (max-width: 480px) {
+      .brand small { display: none; }
+      #form button { padding-inline: 0.8rem; }
+    }
+
+    .hint { text-align: center; font-size: 0.8rem; opacity: 0.7; margin-top: 0.75rem; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="brand">
+      <h1>MeetCute</h1>
+      <small>talk to a stranger, no sign up</small>
+    </header>
+
+    <p id="status">Connecting...</p>
+
+    <article class="chat">
+      <div id="log"></div>
+      <footer>
+        <div class="meter">
+          <span id="meterText">0 of 10 messages to unlock skip</span>
+          <progress id="meter" value="0" max="10"></progress>
+        </div>
+        <form id="form">
+          <fieldset role="group">
+            <input id="input" autocomplete="off" placeholder="Say hi..." disabled>
+            <button id="sendBtn" disabled>Send</button>
+            <button id="skipBtn" type="button" disabled>Skip (0/10)</button>
+          </fieldset>
+        </form>
+      </footer>
+    </article>
+
+    <p class="hint">Be kind. You can skip after 10 messages between you two, or if the stranger goes quiet for 5.7 seconds.</p>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const log = document.getElementById("log");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("sendBtn");
+    const skipBtn = document.getElementById("skipBtn");
+    const meter = document.getElementById("meter");
+    const meterText = document.getElementById("meterText");
+    let count = 0;
+    let idleTimer = null;
+    let quiet = false;
+
+    const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+    const ws = new WebSocket(scheme + location.host + "/ws");
+
+    function add(text, cls) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      div.className = cls;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function setStatus(text, live) {
+      statusEl.textContent = text;
+      statusEl.classList.toggle("live", live);
+    }
+
+    function setCount(n) {
+      count = n;
+      const shown = Math.min(n, 10);
+      skipBtn.textContent = "Skip (" + shown + "/10)";
+      skipBtn.disabled = n < 10 && !quiet;
+      meter.value = shown;
+      meter.classList.toggle("ready", n >= 10);
+      meterText.textContent = n >= 10 ? "Skip unlocked"
+        : quiet ? "Stranger went quiet, skip unlocked"
+        : shown + " of 10 messages to unlock skip";
+    }
+
+    function restartIdleTimer() {
+      clearTimeout(idleTimer);
+      quiet = false;
+      setCount(count);
+      idleTimer = setTimeout(() => {
+        if (input.disabled) return;
+        quiet = true;
+        setCount(count);
+      }, 5700);
+    }
+
+    function setChatting(on) {
+      input.disabled = !on;
+      sendBtn.disabled = !on;
+      if (!on) skipBtn.disabled = true;
+      if (on) input.focus();
+    }
+
+    ws.onmessage = (event) => {
+      const data = event.data;
+      if (data === "waiting") {
+        setStatus("Looking for a stranger...", false);
+        setChatting(false);
+      } else if (data === "paired") {
+        log.innerHTML = "";
+        add("You're now chatting with a stranger. Say hi!", "info");
+        setStatus("Connected to a stranger", true);
+        setChatting(true);
+        setCount(0);
+        restartIdleTimer();
+      } else if (data === "left") {
+        add("Stranger left the chat.", "info");
+        setStatus("Stranger left", false);
+        setChatting(false);
+      } else if (data === "full") {
+        setStatus("MeetCute is full (10 people online). Try again later.", false);
+      } else if (data === "noskip") {
+        add("You can skip after 10 messages, or once the stranger is quiet for 5.7 seconds.", "info");
+      } else if (data.startsWith("count:")) {
+        setCount(Number(data.slice(6)));
+      } else if (data.startsWith("msg:")) {
+        add(data.slice(4), "them");
+        restartIdleTimer();
+      }
+    };
+
+    ws.onclose = () => {
+      if (statusEl.textContent.startsWith("MeetCute is full")) return;
+      setStatus("Disconnected. Refresh the page to start again.", false);
+      setChatting(false);
+    };
+
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      ws.send("msg:" + text);
+      add(text, "me");
+      input.value = "";
+    };
+
+    skipBtn.onclick = () => ws.send("skip");
+  </script>
+</body>
+</html>
