@@ -54,7 +54,14 @@
 
     /* Where the stranger (and you) are from, plus the VPN badge */
     .where { font-size: 0.85rem; margin: -0.4rem 0 0.75rem; opacity: 0.85; }
-    .vpn { background: #b3261e; color: #fff; border-radius: 6px; padding: 0 0.4rem; font-size: 0.75rem; font-weight: 700; margin-left: 0.3rem; }
+    .spoofed { color: #b3261e; font-weight: 700; margin-left: 0.3rem; }
+
+    /* Cloudflare human check, and the "use this tab" button */
+    #captcha { display: flex; justify-content: center; margin-bottom: 0.75rem; }
+    #useHere { margin: -0.25rem 0 0.75rem; }
+
+    /* Shared socials card */
+    .social { align-self: center; background: var(--cream); border: 2px dashed var(--olive); color: var(--ink); border-radius: 12px; padding: 0.5rem 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
 
     /* Status line with a coloured dot */
     #status { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-weight: 500; }
@@ -76,12 +83,29 @@
     .me, .them { max-width: 78%; padding: 0.55rem 0.85rem; border-radius: 16px; line-height: 1.35; overflow-wrap: anywhere; }
     .me { align-self: flex-end; background: var(--brown); color: var(--cream); border-bottom-right-radius: 4px; }
     .them { align-self: flex-start; background: var(--sage); color: var(--ink); border-bottom-left-radius: 4px; }
+    .me, .them { position: relative; }
+    .them { cursor: pointer; }
+
+    /* Emoji-only: tag under a bubble that asked for an emoji reply */
+    .tag { display: block; font-size: 0.7rem; opacity: 0.8; margin-top: 0.2rem; font-style: italic; }
+
+    /* Vibe reactions: the little bar you tap, and the badge that pops on the bubble */
+    .bar { display: flex; gap: 0.15rem; margin-top: 0.35rem; background: var(--cream); border-radius: 999px; padding: 0.1rem 0.3rem; width: max-content; }
+    .bar button { all: unset; cursor: pointer; font-size: 1.15rem; padding: 0 0.15rem; transition: transform 0.1s; }
+    .bar button:hover { transform: scale(1.3); }
+    .badge { position: absolute; bottom: -0.7rem; font-size: 1rem; background: #fff; border: 1px solid var(--sage); border-radius: 999px; padding: 0 0.25rem; animation: pop 0.45s ease-out; }
+    .them .badge { right: -0.5rem; }
+    .me .badge { left: -0.5rem; }
+    .reacted { margin-bottom: 0.6rem; }
+    @keyframes pop { 0% { transform: scale(0); } 60% { transform: scale(1.6); } 100% { transform: scale(1); } }
+
     .info { align-self: center; font-size: 0.85rem; color: var(--olive); font-style: italic; text-align: center; }
 
     /* Bottom bar: skip progress and the input row */
     .chat footer { margin: 0; padding: 0.75rem 1rem 1rem; background: var(--cream); border-top: 2px solid var(--sage); }
     .meter { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 0.6rem; }
     .meter progress { margin: 0; flex: 1; height: 0.5rem; }
+    .meter button { margin: 0; padding: 0.2rem 0.7rem; font-size: 0.8rem; width: auto; }
     progress { --pico-progress-background-color: rgba(58, 28, 8, 0.12); --pico-progress-color: var(--sage); }
     progress.ready { --pico-progress-color: var(--olive); }
 
@@ -89,6 +113,12 @@
     #form [role="group"] { margin: 0; }
     #form input { margin: 0; }
     #form button { white-space: nowrap; }
+    #emoBtn { background: var(--cream); border-color: var(--sage); color: var(--ink); padding-inline: 0.7rem; }
+    #emoBtn[aria-pressed="true"] { background: var(--sage); border-color: var(--olive); }
+    #input.emoji-only { border-color: var(--olive); background: #f4f8ec; }
+    #picker { display: none; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.5rem; }
+    #picker.show { display: flex; }
+    #picker button { all: unset; cursor: pointer; font-size: 1.3rem; padding: 0 0.2rem; }
     #skipBtn { background: var(--olive); border-color: var(--olive); color: #fff; font-weight: 600; }
     #skipBtn:not([disabled]):hover { background: #465f1f; border-color: #465f1f; }
     button[disabled] { opacity: 0.55; }
@@ -113,6 +143,8 @@
 
     <p id="status">Connecting...</p>
     <p class="where" id="where"></p>
+    <div id="captcha"></div>
+    <button id="useHere" type="button" hidden>Use MeetCute in this tab</button>
 
     <article class="chat">
       <div id="log"></div>
@@ -121,17 +153,23 @@
           <span id="meterText">0 of 10 messages to unlock skip</span>
           <progress id="meter" value="0" max="10"></progress>
         </div>
+        <div class="meter">
+          <span id="socialText">0 of 50 messages to share socials</span>
+          <button id="socialBtn" type="button" class="outline" disabled>Share my socials</button>
+        </div>
         <form id="form">
           <fieldset role="group">
             <input id="input" autocomplete="off" placeholder="Say hi..." disabled>
+            <button id="emoBtn" type="button" aria-pressed="false" title="Ask for an emoji-only reply" disabled>&#x1F636;</button>
             <button id="sendBtn" disabled>Send</button>
             <button id="skipBtn" type="button" disabled>Skip (0/10)</button>
           </fieldset>
+          <div id="picker"></div>
         </form>
       </footer>
     </article>
 
-    <p class="hint">Be kind. You can skip after 10 messages between you two, once the stranger has been quiet for 5.7 seconds.</p>
+    <p class="hint">Be kind. Tap a stranger's message to react, and tap &#x1F636; to ask for an emoji-only reply. You can skip after 10 messages or reactions between you two, or when the stranger has been quiet for 5 seconds. After 50 you can share your socials.</p>
   </main>
 
   <script>
@@ -143,12 +181,90 @@
     const skipBtn = document.getElementById("skipBtn");
     const meter = document.getElementById("meter");
     const meterText = document.getElementById("meterText");
+    const socialBtn = document.getElementById("socialBtn");
+    const socialText = document.getElementById("socialText");
+    const useHere = document.getElementById("useHere");
+    const captcha = document.getElementById("captcha");
+    const SITE_KEY = "__TURNSTILE_SITE_KEY__"; // filled in by the server, empty = no human check
+    let ws = null;
+    let ended = false; // true once this tab stopped on purpose (other tab, failed check)
     let count = 0;
     let idleTimer = null;
     let quiet = false;
 
-    const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-    const ws = new WebSocket(scheme + location.host + "/ws");
+    // Emoji-only replies and vibe reactions
+    const emoBtn = document.getElementById("emoBtn");
+    const picker = document.getElementById("picker");
+    const REACTIONS = ["\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F525}", "\u{1F44D}", "\u{1F622}"];
+    const PICKS = REACTIONS.concat(["\u{1F60D}", "\u{1F914}", "\u{1F648}", "\u{1F389}", "\u{1F480}", "\u{1F44B}", "\u{1F60E}", "\u{1F97A}"]);
+    const EMOJI_ONLY = /^[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3\u{E0020}-\u{E007F}\s]+$/u;
+    let askEmoji = false;   // my next message asks for an emoji-only reply
+    let mustEmoji = false;  // the stranger asked me for an emoji-only reply
+    let mine = [];          // my sent bubbles, in order
+    let theirs = [];        // the stranger's bubbles, in order
+
+    PICKS.forEach((e) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = e;
+      b.onclick = () => { input.value += e; input.focus(); };
+      picker.appendChild(b);
+    });
+
+    function setAskEmoji(on) {
+      askEmoji = on;
+      emoBtn.setAttribute("aria-pressed", on);
+    }
+
+    function setMustEmoji(on) {
+      mustEmoji = on;
+      input.classList.toggle("emoji-only", on);
+      picker.classList.toggle("show", on);
+      input.placeholder = on ? "Reply with emojis only..." : "Say hi...";
+    }
+
+    function showBadge(bubble, emoji) {
+      let badge = bubble.querySelector(".badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "badge";
+        bubble.appendChild(badge);
+        bubble.classList.add("reacted");
+      }
+      badge.textContent = emoji;
+      badge.style.animation = "none";
+      badge.offsetWidth; // restart the pop animation
+      badge.style.animation = "";
+    }
+
+    // Tap a stranger's bubble to open a reaction bar; one reaction per message
+    function makeReactable(bubble, index) {
+      bubble.onclick = () => {
+        if (bubble.querySelector(".bar, .badge") || input.disabled) return;
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        REACTIONS.forEach((e) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = e;
+          b.onclick = (event) => {
+            event.stopPropagation();
+            bar.remove();
+            ws.send("react:" + index + ":" + e);
+            showBadge(bubble, e);
+          };
+          bar.appendChild(b);
+        });
+        bubble.appendChild(bar);
+      };
+    }
+
+    function addTag(bubble, text) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = text;
+      bubble.appendChild(tag);
+    }
 
     function add(text, cls) {
       const div = document.createElement("div");
@@ -156,6 +272,7 @@
       div.className = cls;
       log.appendChild(div);
       log.scrollTop = log.scrollHeight;
+      return div;
     }
 
     function setStatus(text, live) {
@@ -167,12 +284,15 @@
       count = n;
       const shown = Math.min(n, 10);
       skipBtn.textContent = "Skip (" + shown + "/10)";
-      skipBtn.disabled = !(n >= 10 && quiet);
+      skipBtn.disabled = !(n >= 10 || quiet);
       meter.value = shown;
       meter.classList.toggle("ready", n >= 10);
-      meterText.textContent = n < 10 ? shown + " of 10 messages to unlock skip"
-        : quiet ? "Skip unlocked"
-        : "10 messages done, skip unlocks when the stranger is quiet for 5.7s";
+      meterText.textContent = n >= 10 ? "Skip unlocked"
+        : quiet ? "Stranger went quiet, skip unlocked"
+        : shown + " of 10 messages or reactions, or 5s of quiet, to unlock skip";
+      socialBtn.disabled = n < 50 || input.disabled;
+      socialText.textContent = n >= 50 ? "You can share your socials now"
+        : Math.min(n, 50) + " of 50 messages to share socials";
     }
 
     function restartIdleTimer() {
@@ -183,13 +303,14 @@
         if (input.disabled) return;
         quiet = true;
         setCount(count);
-      }, 5700);
+      }, 5000);
     }
 
     function setChatting(on) {
       input.disabled = !on;
       sendBtn.disabled = !on;
-      if (!on) skipBtn.disabled = true;
+      emoBtn.disabled = !on;
+      if (!on) { skipBtn.disabled = true; socialBtn.disabled = true; setAskEmoji(false); setMustEmoji(false); }
       if (on) input.focus();
     }
 
@@ -197,7 +318,7 @@
     const where = document.getElementById("where");
     let mePlace = "";
 
-    // "PK|Pakistan|1" -> flag + name, plus a VPN badge when the last part is 1
+    // "PK|Pakistan|1" -> flag + name, plus "(spoofed)" when the last part is 1 (VPN, proxy or clock mismatch)
     function placeHtml(place) {
       const [code, country, vpn] = place.split("|");
       const flag = code.length === 2 && code !== "??"
@@ -205,64 +326,155 @@
         : "\u{1F310}";
       const name = document.createElement("span");
       name.textContent = flag + " " + country;
-      return name.outerHTML + (vpn === "1" ? '<span class="vpn">VPN</span>' : "");
+      return name.outerHTML + (vpn === "1" ? '<span class="spoofed" title="Looks like a VPN or proxy">(spoofed)</span>' : "");
     }
 
-    ws.onmessage = (event) => {
-      const data = event.data;
-      if (data === "waiting") {
-        setStatus("Looking for a stranger...", false);
-        setChatting(false);
-        where.innerHTML = mePlace;
-      } else if (data.startsWith("online:")) {
-        online.textContent = data.slice(7) + " online";
-      } else if (data.startsWith("you:")) {
-        mePlace = "You: " + placeHtml(data.slice(4));
-        where.innerHTML = mePlace;
-      } else if (data.startsWith("stranger:")) {
-        const place = data.slice(9);
-        where.innerHTML = "Stranger: " + placeHtml(place);
-        if (place.endsWith("|1")) add("This stranger seems to be using a VPN, so their country may not be real.", "info");
-      } else if (data === "paired") {
-        log.innerHTML = "";
-        add("You're now chatting with a stranger. Say hi!", "info");
-        setStatus("Connected to a stranger", true);
-        setChatting(true);
-        setCount(0);
-        restartIdleTimer();
-      } else if (data === "left") {
-        add("Stranger left the chat.", "info");
-        setStatus("Stranger left", false);
-        setChatting(false);
-        where.innerHTML = mePlace;
-      } else if (data === "full") {
-        setStatus("MeetCute is full (10 people online). Try again later.", false);
-      } else if (data === "noskip") {
-        add("You can skip after 10 messages, once the stranger has been quiet for 5.7 seconds.", "info");
-      } else if (data.startsWith("count:")) {
-        setCount(Number(data.slice(6)));
-      } else if (data.startsWith("msg:")) {
-        add(data.slice(4), "them");
-        restartIdleTimer();
-      }
+    // Stop this tab for good and offer to move MeetCute back here
+    function stopHere(text) {
+      ended = true;
+      if (ws) ws.close();
+      setStatus(text, false);
+      setChatting(false);
+      useHere.hidden = false;
+    }
+    useHere.onclick = () => {
+      sessionStorage.setItem("takeover", "1");
+      location.reload();
     };
 
-    ws.onclose = () => {
-      if (statusEl.textContent.startsWith("MeetCute is full")) return;
-      setStatus("Disconnected. Refresh the page to start again.", false);
-      setChatting(false);
-    };
+    function connect(token) {
+      const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+      const tz = -new Date().getTimezoneOffset();
+      ws = new WebSocket(scheme + location.host + "/ws?tz=" + tz + "&token=" + encodeURIComponent(token));
+
+      ws.onmessage = (event) => {
+        const data = event.data;
+        if (data === "waiting") {
+          setStatus("Looking for a stranger...", false);
+          setChatting(false);
+          where.innerHTML = mePlace;
+        } else if (data.startsWith("online:")) {
+          online.textContent = data.slice(7) + " online";
+        } else if (data.startsWith("you:")) {
+          mePlace = "You: " + placeHtml(data.slice(4));
+          where.innerHTML = mePlace;
+        } else if (data.startsWith("stranger:")) {
+          const place = data.slice(9);
+          where.innerHTML = "Stranger: " + placeHtml(place);
+          if (place.endsWith("|1")) add("This stranger's location looks spoofed (VPN, proxy, or their clock doesn't match their country), so their real country may be different.", "info");
+        } else if (data === "paired") {
+          log.innerHTML = "";
+          mine = [];
+          theirs = [];
+          add("You're now chatting with a stranger. Say hi!", "info");
+          setStatus("Connected to a stranger", true);
+          setChatting(true);
+          setCount(0);
+          restartIdleTimer();
+        } else if (data === "left") {
+          add("Stranger left the chat.", "info");
+          setStatus("Stranger left", false);
+          setChatting(false);
+          where.innerHTML = mePlace;
+        } else if (data === "full") {
+          setStatus("MeetCute is full (10 people online). Try again later.", false);
+        } else if (data === "noskip") {
+          add("You can skip after 10 messages or reactions, or when the stranger has been quiet for 5 seconds.", "info");
+        } else if (data.startsWith("count:")) {
+          setCount(Number(data.slice(6)));
+        } else if (data.startsWith("msg:") || data.startsWith("emo:")) {
+          const bubble = add(data.slice(4), "them");
+          theirs.push(bubble);
+          makeReactable(bubble, theirs.length);
+          const wantsEmoji = data.startsWith("emo:");
+          if (wantsEmoji) addTag(bubble, "wants an emoji-only reply");
+          setMustEmoji(wantsEmoji);
+          restartIdleTimer();
+        } else if (data.startsWith("react:")) {
+          const [index, emoji] = data.slice(6).split(":");
+          const bubble = mine[Number(index) - 1];
+          if (bubble) showBadge(bubble, emoji);
+          restartIdleTimer();
+        } else if (data === "nosocial") {
+          add("You can share your socials after 50 messages.", "info");
+        } else if (data.startsWith("social:")) {
+          add("Stranger shared their socials: " + data.slice(7), "social");
+        } else if (data === "replaced") {
+          stopHere("MeetCute was opened in another tab or device on your connection, so this one was closed.");
+        } else if (data === "authfail") {
+          stopHere("The human check failed. Refresh the page to try again.");
+        } else if (data === "noemoji") {
+          add("The stranger asked for an emoji-only reply, so that one wasn't sent.", "info");
+        }
+      };
+
+      ws.onclose = () => {
+        if (ended || statusEl.textContent.startsWith("MeetCute is full")) return;
+        setStatus("Disconnected. Refresh the page to start again.", false);
+        setChatting(false);
+      };
+    }
+
+    // Cloudflare Turnstile: prove you're human, then connect with the token
+    function start() {
+      if (!SITE_KEY) return connect("");
+      setStatus("Checking you're human...", false);
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.onload = () => turnstile.render("#captcha", {
+        sitekey: SITE_KEY,
+        appearance: "interaction-only",
+        callback: (token) => { captcha.hidden = true; connect(token); },
+        "error-callback": () => setStatus("The human check failed. Refresh the page to try again.", false),
+      });
+      document.head.appendChild(script);
+    }
+
+    // One tab at a time: the browser hands a lock to one tab. A second tab asks before taking over.
+    function claimTab() {
+      if (!navigator.locks) return start();
+      const takeover = sessionStorage.getItem("takeover") === "1";
+      sessionStorage.removeItem("takeover");
+      navigator.locks.request("meetcute-tab", takeover ? { steal: true } : { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          setStatus("MeetCute is already open in another tab.", false);
+          useHere.hidden = false;
+          return;
+        }
+        start();
+        return new Promise(() => {}); // keep the lock until this tab closes
+      }).catch(() => stopHere("You opened MeetCute in another tab, so this one is paused."));
+    }
+    claimTab();
 
     form.onsubmit = (event) => {
       event.preventDefault();
       const text = input.value.trim();
       if (!text) return;
-      ws.send("msg:" + text);
-      add(text, "me");
+      if (mustEmoji && !EMOJI_ONLY.test(text)) {
+        add("Emojis only for this reply! Use the picker below or your emoji keyboard.", "info");
+        return;
+      }
+      ws.send((askEmoji ? "emo:" : "msg:") + text);
+      const bubble = add(text, "me");
+      if (askEmoji) addTag(bubble, "asked for an emoji-only reply");
+      mine.push(bubble);
       input.value = "";
+      setAskEmoji(false);
+      setMustEmoji(false);
     };
 
+    emoBtn.onclick = () => { setAskEmoji(!askEmoji); input.focus(); };
+
     skipBtn.onclick = () => ws.send("skip");
+
+    socialBtn.onclick = () => {
+      const handle = prompt("Your socials (Instagram, Snapchat, Discord...). Only this stranger will see them.", localStorage.getItem("socials") || "");
+      if (!handle || !handle.trim()) return;
+      localStorage.setItem("socials", handle.trim());
+      ws.send("social:" + handle.trim());
+      add("You shared: " + handle.trim(), "social");
+    };
   </script>
 </body>
 </html>
