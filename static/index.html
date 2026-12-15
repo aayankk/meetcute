@@ -104,10 +104,29 @@
     /* Bottom bar: skip progress and the input row */
     .chat footer { margin: 0; padding: 0.75rem 1rem 1rem; background: var(--cream); border-top: 2px solid var(--sage); }
     .meter { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 0.6rem; }
-    .meter progress { margin: 0; flex: 1; height: 0.5rem; }
-    .meter button { margin: 0; padding: 0.2rem 0.7rem; font-size: 0.8rem; width: auto; }
-    progress { --pico-progress-background-color: rgba(58, 28, 8, 0.12); --pico-progress-color: var(--sage); }
-    progress.ready { --pico-progress-color: var(--olive); }
+    .meter button { margin: 0 0 0 auto; padding: 0.2rem 0.7rem; font-size: 0.8rem; width: auto; }
+
+    /* Skip meter: striped bar that slides, number that bumps when it changes */
+    .track { flex: 1; height: 0.55rem; background: rgba(58, 28, 8, 0.12); border-radius: 999px; overflow: hidden; }
+    #meterFill {
+      height: 100%; width: 0; border-radius: 999px;
+      background: repeating-linear-gradient(45deg, var(--sage) 0 6px, #a9c283 6px 12px);
+      background-size: 17px 17px; animation: slide 0.8s linear infinite;
+      transition: width 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+    }
+    #meterFill.ready { background: var(--olive); animation: glow 1.4s ease-in-out infinite; }
+    @keyframes slide { to { background-position: 17px 0; } }
+    @keyframes glow { 50% { box-shadow: 0 0 10px 2px rgba(89, 121, 40, 0.7); } }
+    .bump { display: inline-block; animation: bump 0.35s ease-out; }
+    @keyframes bump { 40% { transform: scale(1.12); } }
+    #skipBtn.unlocked { animation: bump 0.5s ease-out 2; }
+
+    /* Socials meter: a heart that fills up and beats faster as you get close, then bursts at 50 */
+    .heart { position: relative; display: inline-block; font-size: 1.2rem; line-height: 1; color: rgba(110, 53, 17, 0.2); animation: beat var(--beat, 1.6s) ease-in-out infinite; }
+    .heart::after { content: "\2665"; position: absolute; inset: 0; color: #d6336c; clip-path: inset(var(--empty, 100%) 0 0 0); transition: clip-path 0.4s; }
+    @keyframes beat { 0%, 40%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 28% { transform: scale(1.1); } }
+    .floaty { position: absolute; left: 0.2rem; color: #d6336c; pointer-events: none; animation: floatUp 1.3s ease-out forwards; }
+    @keyframes floatUp { to { transform: translate(var(--dx), -3.2rem) scale(0.6); opacity: 0; } }
 
     #form { margin: 0; }
     #form [role="group"] { margin: 0; }
@@ -150,12 +169,13 @@
       <div id="log"></div>
       <footer>
         <div class="meter">
-          <span id="meterText">0 of 10 messages to unlock skip</span>
-          <progress id="meter" value="0" max="10"></progress>
+          <span id="meterText">10 msgs to go before skip unlocks</span>
+          <div class="track"><div id="meterFill"></div></div>
         </div>
-        <div class="meter">
-          <span id="socialText">0 of 50 messages to share socials</span>
-          <button id="socialBtn" type="button" class="outline" disabled>Share my socials</button>
+        <div class="meter" style="position: relative;">
+          <span id="heart" class="heart">&#x2665;</span>
+          <span id="socialText">50 msgs before you can share socials</span>
+          <button id="socialBtn" type="button" class="outline" disabled>Share socials</button>
         </div>
         <form id="form">
           <fieldset role="group">
@@ -169,7 +189,7 @@
       </footer>
     </article>
 
-    <p class="hint">Be kind. Tap a stranger's message to react, and tap &#x1F636; to ask for an emoji-only reply. You can skip after 10 messages or reactions between you two, or when the stranger has been quiet for 5 seconds. After 50 you can share your socials.</p>
+    <p class="hint">Be kind. Tap a message to react, &#x1F636; asks for emojis only.</p>
   </main>
 
   <script>
@@ -179,7 +199,8 @@
     const input = document.getElementById("input");
     const sendBtn = document.getElementById("sendBtn");
     const skipBtn = document.getElementById("skipBtn");
-    const meter = document.getElementById("meter");
+    const meterFill = document.getElementById("meterFill");
+    const heart = document.getElementById("heart");
     const meterText = document.getElementById("meterText");
     const socialBtn = document.getElementById("socialBtn");
     const socialText = document.getElementById("socialText");
@@ -285,14 +306,47 @@
       const shown = Math.min(n, 10);
       skipBtn.textContent = "Skip (" + shown + "/10)";
       skipBtn.disabled = !(n >= 10 || quiet);
-      meter.value = shown;
-      meter.classList.toggle("ready", n >= 10);
-      meterText.textContent = n >= 10 ? "Skip unlocked"
-        : quiet ? "Stranger went quiet, skip unlocked"
-        : shown + " of 10 messages or reactions, or 5s of quiet, to unlock skip";
+      const unlocked = n >= 10 || quiet;
+      meterFill.style.width = (unlocked ? 100 : shown * 10) + "%";
+      meterFill.classList.toggle("ready", unlocked);
+      skipBtn.classList.toggle("unlocked", unlocked);
+      const left = 10 - shown;
+      setText(meterText, n >= 10 ? "Skip unlocked \u2728"
+        : quiet ? "Stranger's quiet, skip unlocked"
+        : left + (left === 1 ? " msg" : " msgs") + " to go before skip unlocks");
+
+      const toSocial = 50 - Math.min(n, 50);
       socialBtn.disabled = n < 50 || input.disabled;
-      socialText.textContent = n >= 50 ? "You can share your socials now"
-        : Math.min(n, 50) + " of 50 messages to share socials";
+      socialBtn.classList.toggle("outline", n < 50);
+      heart.style.setProperty("--empty", toSocial * 2 + "%");
+      heart.style.setProperty("--beat", (1.6 - Math.min(n, 50) / 50) + "s"); // beats faster as you get close
+      if (n >= 50 && !socialsOpen) burstHearts();
+      socialsOpen = n >= 50;
+      setText(socialText, n >= 50 ? "Share your socials \u{1F495}"
+        : toSocial + (toSocial === 1 ? " msg" : " msgs") + " before you can share socials");
+    }
+
+    // Change the text and bump it, only when it actually changed
+    function setText(el, text) {
+      if (el.textContent === text) return;
+      el.textContent = text;
+      el.classList.remove("bump");
+      el.offsetWidth; // restart the animation
+      el.classList.add("bump");
+    }
+
+    // Little hearts float up from the big one when socials unlock
+    let socialsOpen = false;
+    function burstHearts() {
+      for (let i = 0; i < 8; i++) {
+        const h = document.createElement("span");
+        h.className = "floaty";
+        h.textContent = "\u2665";
+        h.style.setProperty("--dx", (i - 3.5) * 0.6 + "rem");
+        h.style.animationDelay = i * 0.06 + "s";
+        heart.parentElement.appendChild(h);
+        setTimeout(() => h.remove(), 1800);
+      }
     }
 
     function restartIdleTimer() {
@@ -342,10 +396,20 @@
       location.reload();
     };
 
+    // A random id saved in this browser, so the server can keep one connection per device
+    function deviceId() {
+      let id = localStorage.getItem("device");
+      if (!id) {
+        id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem("device", id);
+      }
+      return id;
+    }
+
     function connect(token) {
       const scheme = location.protocol === "https:" ? "wss://" : "ws://";
       const tz = -new Date().getTimezoneOffset();
-      ws = new WebSocket(scheme + location.host + "/ws?tz=" + tz + "&token=" + encodeURIComponent(token));
+      ws = new WebSocket(scheme + location.host + "/ws?tz=" + tz + "&device=" + deviceId() + "&token=" + encodeURIComponent(token));
 
       ws.onmessage = (event) => {
         const data = event.data;
@@ -361,7 +425,7 @@
         } else if (data.startsWith("stranger:")) {
           const place = data.slice(9);
           where.innerHTML = "Stranger: " + placeHtml(place);
-          if (place.endsWith("|1")) add("This stranger's location looks spoofed (VPN, proxy, or their clock doesn't match their country), so their real country may be different.", "info");
+          if (place.endsWith("|1")) add("Their location looks spoofed (VPN or proxy).", "info");
         } else if (data === "paired") {
           log.innerHTML = "";
           mine = [];
@@ -379,7 +443,7 @@
         } else if (data === "full") {
           setStatus("MeetCute is full (10 people online). Try again later.", false);
         } else if (data === "noskip") {
-          add("You can skip after 10 messages or reactions, or when the stranger has been quiet for 5 seconds.", "info");
+          add("Skip unlocks after 10 msgs, or 5s of quiet.", "info");
         } else if (data.startsWith("count:")) {
           setCount(Number(data.slice(6)));
         } else if (data.startsWith("msg:") || data.startsWith("emo:")) {
@@ -396,11 +460,11 @@
           if (bubble) showBadge(bubble, emoji);
           restartIdleTimer();
         } else if (data === "nosocial") {
-          add("You can share your socials after 50 messages.", "info");
+          add("Socials unlock after 50 msgs.", "info");
         } else if (data.startsWith("social:")) {
           add("Stranger shared their socials: " + data.slice(7), "social");
         } else if (data === "replaced") {
-          stopHere("MeetCute was opened in another tab or device on your connection, so this one was closed.");
+          stopHere("MeetCute was opened in another tab, so this one was closed.");
         } else if (data === "authfail") {
           stopHere("The human check failed. Refresh the page to try again.");
         } else if (data === "noemoji") {

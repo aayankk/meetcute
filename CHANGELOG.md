@@ -2,6 +2,37 @@
 
 Every patch to the code is logged here, newest first. Each entry says what changed, why, and which lines.
 
+## 2026-12-16: One connection per device, short animated meters
+
+**Asked for:** "instead of per ip, maybe we should per device. Too much description looks bad, just write concise words: '10 msg to go before skip unlocks' (add animation), '50 msgs before u can share social' (add heart animation)."
+
+### Per device instead of per IP
+- Each browser makes a random id once and keeps it in `localStorage`. It is sent as `/ws?device=...`.
+- The server keeps one connection per device id (newest wins, the old tab gets `replaced`). Two people on the same Wi-Fi can now both use MeetCute, and nobody can kick someone else off by faking their IP.
+- The per-IP rule and its `127.0.0.1` exception are gone. To test locally, use two different browsers or a private window.
+
+### Short meters with animations
+- Skip: "**7 msgs to go before skip unlocks**" over a striped bar that slides. The text bumps each time it changes. At 10: "Skip unlocked ✨", the bar turns olive and glows, the Skip button bounces.
+- Socials: a heart that fills up from the bottom and beats faster as you get closer, next to "**38 msgs before you can share socials**". At 50: "Share your socials 💕", 8 small hearts float up, and the button fills in.
+- Done in plain CSS (no three.js), so the page stays light.
+- Shorter texts: bottom hint, "Skip unlocks after 10 msgs, or 5s of quiet.", "Socials unlock after 50 msgs.", "Their location looks spoofed (VPN or proxy)."
+
+### Changes
+
+| File | Where | What |
+|---|---|---|
+| `src/main.rs` | `User` | `ip` field replaced by `device` |
+| `src/main.rs` | `ws_handler` | Reads `device` from the URL (letters, digits and `-` only, up to 64) |
+| `src/main.rs` | `handle_socket` | Closes older connections with the same device id instead of the same IP |
+| `static/index.html` | styles | `<progress>` styles replaced by `.track`, `#meterFill`, `.bump`, `.heart`, `.floaty` and their animations |
+| `static/index.html` | footer | New bar and heart, shorter texts, button now says "Share socials" |
+| `static/index.html` | `setCount` | Countdown texts, bar width, heart fill and beat speed, burst at 50 |
+| `static/index.html` | new `setText`, `burstHearts`, `deviceId` | Bump animation, floating hearts, device id |
+
+`README.md` was not changed.
+
+**Tested:** two devices on the same IP both stayed online and were paired; the same device id from a new IP closed the old tab. In Chromium the meters read "7 msgs to go...", "Skip unlocked ✨" at 10, and "Share your socials 💕" at 50 with 8 hearts floating up.
+
 ## 2026-12-15: Human check, one tab, socials after 50, spoofed location
 
 **Asked for:** "add cloudflare authenticate each ip, if user is on both tabs let him only use one tab, change 5.7 sec skip to 5 sec, 10 msg skip when total number of msgs in the chat reach 10, after 50 msgs let people share their socials, add vpn check and show (spoofed) with their country's name."

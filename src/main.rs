@@ -11,7 +11,6 @@ use axum::{
 use futures_util::{SinkExt, StreamExt};
 use std::{
     collections::HashMap,
-    net::IpAddr,
     net::SocketAddr,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -34,7 +33,7 @@ struct User {
     place: String,
     // true when the stranger asked for an emoji-only reply to their last message
     must_emoji: bool,
-    ip: String,
+    device: String,
 }
 
 #[derive(Default)]
@@ -83,7 +82,12 @@ async fn ws_handler(
     let token = params.get("token").cloned().unwrap_or_default();
     // The browser's UTC offset in minutes (east is positive), used to spot a VPN
     let tz: Option<i64> = params.get("tz").and_then(|t| t.parse().ok());
-    ws.on_upgrade(move |socket| handle_socket(socket, ip, token, tz, state))
+    // A random id the browser keeps in localStorage: one connection per device
+    let device: String = params
+        .get("device")
+        .map(|d| d.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect())
+        .unwrap_or_default();
+    ws.on_upgrade(move |socket| handle_socket(socket, ip, token, tz, device, state))
 }
 
 // Asks Cloudflare whether this browser passed the Turnstile check, from this IP.
@@ -123,7 +127,7 @@ async fn lookup_place(ip: &str, tz: Option<i64>) -> String {
     )
 }
 
-async fn handle_socket(mut socket: WebSocket, ip: String, token: String, tz: Option<i64>, state: Shared) {
+async fn handle_socket(mut socket: WebSocket, ip: String, token: String, tz: Option<i64>, device: String, state: Shared) {
     if !turnstile_ok(&token, &ip).await {
         let _ = socket.send(Message::Text("authfail".into())).await;
         println!("{ip} failed the Turnstile check");
@@ -135,12 +139,11 @@ async fn handle_socket(mut socket: WebSocket, ip: String, token: String, tz: Opt
 
     let id = {
         let mut lobby = state.lock().unwrap();
-        // One tab per IP: a new tab takes over from the old one (except on your own computer, for testing)
-        let local = ip.parse::<IpAddr>().map(|a| a.is_loopback()).unwrap_or(false);
-        let old_tabs: Vec<u64> = if local {
+        // One connection per device: a new tab on the same device takes over from the old one
+        let old_tabs: Vec<u64> = if device.is_empty() {
             vec![]
         } else {
-            lobby.users.iter().filter(|(_, u)| u.ip == ip).map(|(id, _)| *id).collect()
+            lobby.users.iter().filter(|(_, u)| u.device == device).map(|(id, _)| *id).collect()
         };
         for old in old_tabs {
             send(&lobby, old, "replaced");
@@ -151,7 +154,7 @@ async fn handle_socket(mut socket: WebSocket, ip: String, token: String, tz: Opt
         } else {
             lobby.next_id += 1;
             let id = lobby.next_id;
-            lobby.users.insert(id, User { tx, partner: None, count: 0, last_active: Instant::now(), place: place.clone(), must_emoji: false, ip: ip.clone() });
+            lobby.users.insert(id, User { tx, partner: None, count: 0, last_active: Instant::now(), place: place.clone(), must_emoji: false, device: device.clone() });
             send(&lobby, id, &format!("you:{place}"));
             broadcast_online(&lobby);
             find_partner(&mut lobby, id);
